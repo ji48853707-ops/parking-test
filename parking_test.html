@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>차대번호 위치 저장 테스트</title>
+
+<style>
+body{font-family:Arial;background:#f2f4f7;text-align:center;padding:20px;}
+.box{background:#fff;padding:20px;border-radius:12px;max-width:420px;margin:auto;box-shadow:0 4px 12px rgba(0,0,0,.1);}
+h2{margin-bottom:15px;}
+input,select{width:100%;padding:12px;margin:8px 0;font-size:16px;border-radius:8px;border:1px solid #ccc;}
+button{width:100%;padding:14px;font-size:18px;border:none;border-radius:10px;background:#0066ff;color:#fff;margin-top:10px;cursor:pointer;}
+.smallbtn{background:#111;margin-top:8px;}
+#result{margin-top:15px;text-align:left;font-size:14px;}
+.row{padding:8px;background:#f7f8fa;border-radius:8px;margin-top:6px;}
+#reader{display:none;margin-top:10px;}
+.note{font-size:12px;color:#666;text-align:left;margin-top:8px;line-height:1.4;}
+</style>
+
+<!-- QR 스캔 라이브러리 -->
+<script src="https://unpkg.com/html5-qrcode"></script>
+</head>
+
+<body>
+<div class="box">
+  <h2>차대번호 위치 저장 테스트</h2>
+
+  <input id="vin" placeholder="차대번호 입력 또는 스캔">
+
+  <button id="scanBtn" class="smallbtn">스캔 시작(카메라)</button>
+  <button id="stopBtn" class="smallbtn" style="display:none;">스캔 종료</button>
+
+  <div id="reader"></div>
+
+  <div class="note">
+    • QR코드에 “차대번호”가 들어있으면 자동으로 입력됨<br>
+    • PC는 카메라 없으면 스캔 안 됨(휴대폰에서 테스트 추천)
+  </div>
+
+  <select id="side">
+    <option value="">좌/우 선택</option>
+    <option value="정문-좌">정문-좌</option>
+    <option value="정문-우">정문-우</option>
+  </select>
+
+  <select id="row">
+    <option value="">열 선택</option>
+  </select>
+
+  <select id="pos">
+    <option value="">자리 선택</option>
+  </select>
+
+  <button id="saveBtn">저장</button>
+
+  <div id="result"></div>
+</div>
+
+<script>
+// ====== 저장 목록 유지 ======
+var list = JSON.parse(localStorage.getItem("parkingList") || "[]");
+render();
+
+// ====== 열 1~12 ======
+var rowSel=document.getElementById("row");
+for(var i=1;i<=12;i++){
+  var op=document.createElement("option");
+  op.value=i;
+  op.textContent=i+"열";
+  rowSel.appendChild(op);
+}
+
+// ====== 자리 1~7 (12열은 1~3) ======
+rowSel.addEventListener("change",function(){
+  var posSel=document.getElementById("pos");
+  posSel.innerHTML='<option value="">자리 선택</option>';
+
+  var row=parseInt(rowSel.value,10);
+  if(!row) return;
+
+  var max=(row===12)?3:7;
+  for(var j=1;j<=max;j++){
+    var op2=document.createElement("option");
+    op2.value=j;
+    op2.textContent=j+"번";
+    posSel.appendChild(op2);
+  }
+});
+
+// ====== 저장 ======
+document.getElementById("saveBtn").addEventListener("click",function(){
+  var vin=document.getElementById("vin").value.trim();
+  var side=document.getElementById("side").value;
+  var row=document.getElementById("row").value;
+  var pos=document.getElementById("pos").value;
+
+  if(!vin||!side||!row||!pos){
+    alert("전부 선택");
+    return;
+  }
+
+  var time=new Date().toLocaleString();
+  var text=vin+" / "+side+" "+row+"열 "+pos+"번 / "+time;
+
+  list.unshift(text);
+  localStorage.setItem("parkingList", JSON.stringify(list));
+  render();
+});
+
+function render(){
+  var html="";
+  for(var k=0;k<list.length;k++){
+    html+='<div class="row">'+list[k]+'</div>';
+  }
+  document.getElementById("result").innerHTML=html;
+}
+
+// ====== QR 스캔 ======
+var html5QrCode = null;
+var scanning = false;
+
+document.getElementById("scanBtn").addEventListener("click", async function(){
+  if(scanning) return;
+
+  document.getElementById("reader").style.display="block";
+  document.getElementById("stopBtn").style.display="block";
+
+  html5QrCode = new Html5Qrcode("reader");
+  scanning = true;
+
+  try{
+    await html5QrCode.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: 250 },
+      (decodedText) => {
+        // 스캔 성공하면 VIN 입력칸에 넣고 종료
+        document.getElementById("vin").value = decodedText.trim();
+        stopScan();
+      }
+    );
+  }catch(e){
+    scanning = false;
+    alert("카메라 권한/https 문제 가능. 휴대폰 크롬에서 실행 추천");
+  }
+});
+
+document.getElementById("stopBtn").addEventListener("click", stopScan);
+
+async function stopScan(){
+  try{
+    if(html5QrCode && scanning){
+      await html5QrCode.stop();
+      await html5QrCode.clear();
+    }
+  }catch(e){}
+  scanning = false;
+  document.getElementById("reader").style.display="none";
+  document.getElementById("stopBtn").style.display="none";
+}
+</script>
+
+</body>
+</html>
